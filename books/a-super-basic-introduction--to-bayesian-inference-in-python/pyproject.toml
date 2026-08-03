@@ -1,0 +1,26 @@
+[project]
+name = "a-super-basic-introduction-to-bayesian-inference-in-python"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "citrus", email = "46261399+TShibano@users.noreply.github.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "arviz[matplotlib]>=1.2.0",
+    "matplotlib>=3.11.1",
+    "numpy>=2.5.1",
+    "pandas>=3.0.5",
+    "polars>=1.43.2",
+    "pymc>=6.2.0",
+    "scipy>=1.18.0",
+    "seaborn>=0.13.2",
+]
+
+[project.scripts]
+a-super-basic-introduction-to-bayesian-inference-in-python = "a_super_basic_introduction_to_bayesian_inference_in_python:main"
+
+[build-system]
+requires = ["uv_build>=0.12.0,<0.13.0"]
+build-backend = "uv_build"
