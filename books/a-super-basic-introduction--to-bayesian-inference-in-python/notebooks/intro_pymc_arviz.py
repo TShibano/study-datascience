@@ -1,7 +1,7 @@
 import marimo
 
 __generated_with = "0.23.16"
-app = marimo.App(width="columns")
+app = marimo.App(width="medium")
 
 
 @app.cell
@@ -18,10 +18,40 @@ def _(mo):
 
     このMarimoノートブックは，PyMC6とArviZ1のチュートリアルを記載する．
     書籍では，PyMC5とArviZ0.15を使われていたが，それぞれメジャーアップデートに伴い，
-    APIや内部データ構造がいくつか変わっている．
+    APIや内部データ構造が大きく変わっている．そのため，最新バージョンを利用した場合，書籍通りにコードを書いても多くの場面でエラーが出る．
+    そこで，実際にコードを動かしながら書籍執筆時点との差分を確認する．
+    変更に関する概要は [`README.md`](../README.md) を参照することもできる．
+    """)
+    return
 
-    以下では，実際にコードを動かしながら書籍執筆時点との差分を確認する．
-    まとめは [`README.md`](../README.md) も参照．
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## PyMC 5 -> 6の変更点
+
+    - バックエンド: PyTensor 3.0系に依存し，デフォルトでNumbaになった．
+        - Cに戻すには， `pytensor.config.linker = "cvm"` の設定が必要である．
+        - PyTensorについては，本ノートブックの後半に記載している．
+    - サンプラーが，NUTSからnutpieに変更
+        - nutpieがインストールされていない場合，PyMC自前のNUTSを使う．
+        - nutpieとは，Rustで実装された，NUTSよりも高速なサンプラーである．
+    - ArivZ1.x依存
+        - `arviz.InferenceData`が廃止され，`xarray.DataTree`になった．
+        - `xarray.DataTree`については，本ノートブックの後半に記載している．
+    - `sample_posterior_prediction`
+        - `sample_vars`と`freeze_vars`引数が導入され，volatileと判定された変数は警告で扱われるようになった
+        - `var_names`はサンプリングでの挙動には影響せず，`trace`に保存する変数の指定のみに使われる
+    - 新機能
+        - `Model.table()`メソッドの追加，リッチなテキスト表現(Dataの表示，定数畳み込みなど)
+
+    ## ArviZ 0.15 -> 1.2の変更点
+
+    - データ構造
+        - `arviz.InferenceData`が廃止され，`xarray.DataTree`になった
+    - グループアクセスの挙動変化
+        - `DataTree`は任意の階層のネストをサポートするため，一貫性維持のためグループへのアクセスは常に`DataTree`を返す．
+        - `Dataset`が必要な場合，`.dataset` (ビュー) / `to_dataset()` (コピー) を使う
     """)
     return
 
@@ -33,7 +63,7 @@ def _():
     import pymc as pm
     import arviz as az
 
-    return az, np, plt, pm
+    return az, plt, pm
 
 
 @app.cell(hide_code=True)
@@ -46,23 +76,6 @@ def _(az, mo, pm):
 
     書籍（PyMC 5.7.2 / ArviZ 0.15.1）とはメジャーバージョンが異なるため，
     以降のセルでは実際に動かしながら差分を確認する．
-    """)
-    return
-
-
-@app.cell(hide_code=True)
-def _(mo):
-    mo.md(r"""
-    ## PyMC 5 → 6: 既定サンプラーが nutpie に変更
-
-    `pm.sample()` の `nuts_sampler` 引数は既定で `None` になっており，
-    **nutpie（Rust実装のNUTS）がインストールされていればそちらが自動的に使われる．**
-    書籍執筆時点（PyMC 5系）は，PyMCが自前で実装したPython/CのNUTSが既定だった．
-
-    本リポジトリは `pymc` のみをインストールしており nutpie を追加していないため，
-    以下のセルで確認すると結局PyMC自前のNUTSにフォールバックする．
-    nutpieを使いたい場合は `uv add "pymc[nutpie]"` を実行する．
-    自前実装を明示したい場合は `pm.sample(nuts_sampler="pymc")` のように指定する．
     """)
     return
 
@@ -83,44 +96,61 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    ## 実際にモデルを組んでサンプリングしてみる
+    ## 例: 線形回帰
 
-    書籍の序盤で扱われるコイン投げ（ベルヌーイ試行）と同じ構造の，
-    最小構成のモデルで確認する．
+    PyMCのチュートリアルである[Introductory Overview of PyMC](https://www.pymc.io/projects/docs/en/latest/learn/core_notebooks/pymc_overview.html)を元に，実際にコードを書いて実行する，
     """)
     return
 
 
 @app.cell
-def _(np, pm):
-    rng = np.random.default_rng(0)
-    coin_data = rng.binomial(n=1, p=0.7, size=50)
+def _(pm):
+    model = pm.Model()
 
-    with pm.Model() as coin_model:
-        p = pm.Beta("p", alpha=1, beta=1)
-        pm.Bernoulli("obs", p=p, observed=coin_data)
-        idata = pm.sample(500, tune=500, chains=2, random_seed=0, progressbar=False)
-    return (idata,)
+    with model: 
+        x = pm.Binomial("x", p=0.5, n=5)
+        prior_samples = pm.sample_prior_predictive(random_seed=42)
+    return (prior_samples,)
+
+
+@app.cell
+def _(prior_samples):
+    prior_samples.prior["x"]
+    return
 
 
 @app.cell(hide_code=True)
-def _(idata, mo):
-    mo.md(f"""
-    ## PyMC 5 → 6 / ArviZ 0.15 → 1.0: `InferenceData` が `xarray.DataTree` に統一
+def _(mo):
+    mo.md(r"""
+ 
+    """)
+    return
 
-    `pm.sample()` の戻り値の型は `{type(idata)}`．
 
-    書籍（PyMC5 + ArviZ0.15）の頃は `arviz.InferenceData` という独自クラスだったが，
-    ArviZ 1.0で `InferenceData` は `xarray.DataTree` そのものになった
-    （`arviz.InferenceData is xarray.DataTree` が成立する設計）．
-    `idata.posterior["p"]` のようなグループアクセスの書き方自体は変わっていない．
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    以下は，今回の `idata`（コイン投げモデルの事後分布）を実際にツリーとして覗いた例．
+    `posterior` / `sample_stats` / `observed_data` などが，ルート `/` の子ノードとして格納されているのが分かる．
     """)
     return
 
 
 @app.cell
-def _(idata):
-    idata.posterior["p"]
+def _(prior_samples):
+    prior_samples
+    return
+
+
+@app.cell
+def _(prior_samples):
+    prior_samples.groups
+    return
+
+
+@app.cell
+def _(prior_samples):
+    prior_samples.prior
     return
 
 
@@ -151,8 +181,8 @@ def _(mo):
 
 
 @app.cell
-def _(az, idata):
-    az.summary(idata)
+def _(az, prior_samples):
+    az.summary(prior_samples)
     return
 
 
@@ -181,7 +211,7 @@ def _(mo):
 
     | 項目 | 書籍（PyMC 5.7.2 / ArviZ 0.15.1） | 本リポジトリ（PyMC 6.2.0 / ArviZ 1.2.0） |
     | --- | --- | --- |
-    | 既定NUTSサンプラー | PyMC自前実装 | nutpie（未インストール時はPyMC自前実装にフォールバック） |
+    | 既定NUTSサンプラー | PyMC自前実装 | nutpie（本リポジトリでは依存関係に追加済み） |
     | `pm.sample()` の戻り値 | `arviz.InferenceData` | `xarray.DataTree`（`InferenceData`のエイリアス） |
     | ArviZの内部構成 | 単一パッケージ | `arviz-base` / `arviz-stats` / `arviz-plots` の3分割 |
     | `az.plot_trace` の戻り値 | matplotlibの `Axes` 配列 | `arviz_plots.PlotCollection` |
@@ -189,6 +219,70 @@ def _(mo):
 
     詳細は [`README.md`](../README.md) を参照．
     """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## 補足
+
+    - PyTensor
+    - xarray.DataTree
+    -
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### PyTensorとは
+
+    PyTensorとは，多次元配列を含むす数式を定義し，最適化し，効率的に評価するためのPythonライブラリである．
+    Pythonコードで数式を与えると，数式をシンボルとしてグラフ構造で記述し，そのグラフを最適化(書き換え，簡約)した上で，指定した高速なコード(Numba，C等)に変換されて実行される．
+
+    元々は，モントリオール大学のMILAが開発したTheanoが2018年に開発停止となり，それをPyMCチームが引き継ぎ，Aesaraとして開発をしていたが，2022年からAesarをフォークしてPyTensorという名前で開発を行っている．
+
+    - Ref
+        - https://pytensor.readthedocs.io/en/latest/index.html
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### `xarray.DataTree` とは
+
+    `xarray.DataTree` は，複数の `xarray.Dataset` を**階層構造（ツリー）にまとめたクラス**．
+    Unixのファイルシステムのように，`/` 区切りのパスを持つ「グループ」の中に
+    さらにグループやDatasetをネストできる．
+
+    特徴は次のとおり．
+
+    - 各ノード（グループ）は，通常の `Dataset` と同じく変数・次元・座標・属性を持つ．
+      ノード自体が「1つのDataset」として振る舞う．
+    - 座標や次元は親ノードから子ノードへ**継承**される．
+      共通の座標をルートで1回持てば，子ノードすべてで使い回せる．
+    - `dt["/posterior"]` のようにパスでノードへアクセスできる．
+      `dt.groups` / `dt.children` / `dt.parent` / `dt.is_root` / `dt.is_leaf`
+      などツリー操作用のAPIを備える．
+    - netCDF/HDF5の「グループ」概念とほぼ1対1に対応しており，
+      `to_netcdf` / `from_netcdf` でそのまま入出力できる．
+    - 用途としては，解像度違いの複数シミュレーション結果，複数種類のセンサー観測データなど，
+      **1つのDatasetにまとめにくい，性質の異なる複数のDatasetをひとまとめに扱いたい場合**に向く．
+
+    ArviZ/PyMCの文脈では，`posterior`（事後分布）・`sample_stats`（サンプリング統計）・
+    `observed_data`（観測データ）などのグループが，まさにこの「性質の異なる複数のDataset」にあたる．
+    ArviZ 1.0はこれを独自クラス `InferenceData` で包む代わりに，
+    `xarray.DataTree` にそのまま乗せる設計に変えた，と理解すると分かりやすい．
+    """)
+    return
+
+
+@app.cell
+def _():
     return
 
 
