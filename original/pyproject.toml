@@ -31,6 +31,7 @@ build-backend = "uv_build"
 dev = [
     "ipykernel>=7.4.0",
     "ipywidgets>=8.1.9",
+    "marimo[recommended]>=0.26.0",
     "ruff>=0.17.6",
     "ty>=0.0.110",
 ]
