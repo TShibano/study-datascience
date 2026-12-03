@@ -8,3 +8,5 @@ data/
 *.png
 *.jpg
 *.jpeg
+
+!marimo-pdf/*.pdf
